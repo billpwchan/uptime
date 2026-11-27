@@ -1,0 +1,37 @@
+name: check
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+    # Scheduled workflows in a public repository stop after 60 days without activity; re-enabling through the
+    # API once a month keeps this one running.
+    - cron: "41 3 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+concurrency:
+  group: check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check every site
+        run: node check.mjs
+        env:
+          SITES: ${{ secrets.SITES }}
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Keep the schedule alive
+        if: github.event.schedule == '41 3 1 * *'
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/check.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
