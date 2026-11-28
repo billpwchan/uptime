@@ -17,5 +17,9 @@ redirects are not followed. Logs, run summaries and issues show only the `name`.
 Sites behind Cloudflare's bot protection answer GitHub's runners with 403 at the edge, so they are checked on
 a hostname that reaches their host directly.
 
+GitHub's own schedule runs far less often than every ten minutes on a new repository, so a launch agent on an
+always-on Mac (`~/Library/LaunchAgents/local.uptime.dispatch.plist`, `StartInterval` 600) runs
+`gh workflow run check.yml --repo billpwchan/uptime`; runs never overlap (one concurrency group).
+
 Run it by hand with `gh workflow run check.yml`. To try a change locally:
 `SITES="$(cat sites.json)" GITHUB_REPOSITORY=owner/repo GITHUB_TOKEN=... node check.mjs`.
