@@ -1,5 +1,7 @@
 // Once a week: who has written in one of my public repositories and is still waiting for me? One open issue lists
-// them; it is rewritten every week and closed when nobody waits. Issues, pull requests and discussions all count.
+// them; it is rewritten every week, gets a comment when somebody new appears (GitHub sends no notice for an edited
+// body), and is closed when nobody waits. Issues, pull requests and discussions count, closed ones too if somebody
+// wrote after the closing.
 import { appendFileSync } from 'node:fs';
 
 const REPO = process.env.GITHUB_REPOSITORY;
@@ -21,14 +23,16 @@ async function api(path, init = {}) {
 }
 
 const said = 'createdAt author { login __typename }';
-const thread = (inside = '') => `nodes { number title url ${said} comments(last: 10) { nodes { ${said} ${inside} } } }`;
+const thread = (inside = '', more = '') => `nodes { number title url closedAt ${said} ${more}
+  comments(last: 10) { nodes { ${said} ${inside} } } }`;
+const recent = 'first: 25, orderBy: { field: UPDATED_AT, direction: DESC }';
 const query = `query($owner: String!) { user(login: $owner) {
   repositories(first: 100, privacy: PUBLIC, isFork: false, isArchived: false, ownerAffiliations: OWNER) {
     pageInfo { hasNextPage }
     nodes { name createdAt defaultBranchRef { name }
-      issues(states: OPEN, last: 30) { ${thread()} }
-      pullRequests(states: OPEN, last: 30) { ${thread()} }
-      discussions(states: OPEN, last: 30) { ${thread(`replies(last: 10) { nodes { ${said} } }`)} } } } } }`;
+      issues(${recent}) { ${thread()} }
+      pullRequests(${recent}) { ${thread('', `reviews(last: 10) { nodes { ${said} } }`)} }
+      discussions(${recent}) { ${thread(`replies(last: 5) { nodes { ${said} } }`)} } } } } }`;
 const { data, errors } = await api('/graphql', { method: 'POST', body: JSON.stringify({ query, variables: { owner: OWNER } }) });
 if (errors) throw new Error(errors.map((error) => error.message).join('; '));
 const { nodes: repos, pageInfo } = data.user.repositories;
@@ -39,15 +43,16 @@ const days = (when) => Math.floor((Date.now() - Date.parse(when)) / 86_400_000);
 const lines = [];
 for (const repo of repos) {
   for (const item of [...repo.issues.nodes, ...repo.pullRequests.nodes, ...repo.discussions.nodes]) {
-    // the last thing a person said: if it wasn't me, they are waiting
-    const last = [item, ...item.comments.nodes.flatMap((comment) => [comment, ...(comment.replies?.nodes ?? [])])]
+    const words = [item, ...(item.reviews?.nodes ?? []), ...item.comments.nodes.flatMap((comment) => [comment, ...(comment.replies?.nodes ?? [])])]
       .filter((entry) => human(entry.author))
-      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-      .at(-1);
-    if (!last || last.author?.login === OWNER || days(last.createdAt) < DAYS || days(last.createdAt) > GIVEN_UP) continue;
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    // whatever others wrote after my last word, or after the closing, is unanswered; the wait starts with the first of it
+    const mine = words.findLastIndex((entry) => entry.author?.login === OWNER);
+    const first = words.slice(mine + 1).find((entry) => !item.closedAt || entry.createdAt > item.closedAt);
+    if (!first || days(first.createdAt) < DAYS || days(first.createdAt) > GIVEN_UP) continue;
     // redirect.github.com, because a direct link would show up in their thread as a mention
     const link = item.url.replace('https://github.com/', 'https://redirect.github.com/');
-    lines.push([days(last.createdAt), `- ${days(last.createdAt)} 天：[${repo.name} #${item.number}](${link}) ${item.title.replace(/[[\]<>@#`]/g, ' ').slice(0, 80)}`]);
+    lines.push([days(first.createdAt), `- ${days(first.createdAt)} 天：[${repo.name} #${item.number}](${link}) ${item.title.replace(/[[\]<>@#`]/g, ' ').slice(0, 80)}`]);
   }
 }
 lines.sort((a, b) => b[0] - a[0]);
@@ -65,8 +70,11 @@ const body = parts.join('\n\n');
 const [open] = await api(`/repos/${REPO}/issues?state=open&labels=${LABEL}&per_page=1`);
 const send = (path, method, payload) => api(`/repos/${REPO}/issues${path}`, { method, body: JSON.stringify(payload) });
 if (body && !open) await send('', 'POST', { title: TITLE, labels: [LABEL], body: `${body}\n\n每周一更新，都回了会自动关闭。` });
-else if (body) await send(`/${open.number}`, 'PATCH', { body: `${body}\n\n每周一更新，都回了会自动关闭。` });
-else if (open) await send(`/${open.number}`, 'PATCH', { state: 'closed', state_reason: 'completed' });
+else if (body) {
+  const fresh = body.split('\n').filter((line) => line.startsWith('- ') && !open.body.includes(line.match(/\]\(.+?\)/)?.[0] ?? line));
+  await send(`/${open.number}`, 'PATCH', { body: `${body}\n\n每周一更新，都回了会自动关闭。` });
+  if (fresh.length) await send(`/${open.number}/comments`, 'POST', { body: `这周新增：\n\n${fresh.join('\n')}` });
+} else if (open) await send(`/${open.number}`, 'PATCH', { state: 'closed', state_reason: 'completed' });
 
 const summary = `${repos.length} 个公开 repo。${body || '没有人在等。'}`;
 console.log(summary);
