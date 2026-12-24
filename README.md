@@ -23,3 +23,10 @@ always-on Mac (`~/Library/LaunchAgents/local.uptime.dispatch.plist`, `StartInter
 
 Run it by hand with `gh workflow run check.yml`. To try a change locally:
 `SITES="$(cat sites.json)" GITHUB_REPOSITORY=owner/repo GITHUB_TOKEN=... node check.mjs`.
+
+## Who is waiting
+
+Every Monday `waiting.mjs` goes through the issues, pull requests and discussions of my public repositories. If
+somebody wrote last and more than seven days have gone by, it opens one issue labelled `waiting` with the list,
+rewrites it each week, and closes it once everyone has an answer. It also names any new repository that has no
+branch protection yet. It needs no secret: everything it reads is public.

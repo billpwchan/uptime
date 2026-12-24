@@ -1,0 +1,33 @@
+name: waiting
+
+on:
+  schedule:
+    - cron: "17 1 * * 1" # Monday 09:17 in Hong Kong
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+concurrency:
+  group: waiting
+  cancel-in-progress: false
+
+jobs:
+  waiting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Who is waiting for an answer
+        run: node waiting.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # a schedule in a public repository stops after 60 days without activity; enabling it again resets that
+      - name: Keep the schedule alive
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/waiting.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
