@@ -14,8 +14,8 @@ The sites live in the repository secret `SITES`, a JSON list:
 `expect` lists the statuses that count as up (a redirect or an auth wall is a fine answer for some sites);
 redirects are not followed. Logs, run summaries and issues show only the `name`.
 
-Sites behind Cloudflare's bot protection answer GitHub's runners with 403 at the edge, so they are checked on
-a hostname that reaches their host directly.
+Cloudflare's Bot Fight Mode answers GitHub's runners with 403 at the edge. A site behind it has to be checked on a
+hostname that reaches its host directly, or have the mode turned off.
 
 GitHub's own schedule runs far less often than every ten minutes on a new repository, so a launch agent on an
 always-on Mac (`~/Library/LaunchAgents/local.uptime.dispatch.plist`, `StartInterval` 600) runs
