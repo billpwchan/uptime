@@ -31,6 +31,7 @@ jobs:
         run: node check.mjs
         env:
           SITES: ${{ secrets.SITES }}
+          BEATS: ${{ secrets.BEATS }}
           GITHUB_TOKEN: ${{ github.token }}
       - name: Keep the schedule alive
         if: github.event.schedule == '41 3 1 * *'

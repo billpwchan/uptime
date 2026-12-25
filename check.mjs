@@ -1,6 +1,8 @@
 // Checks each site from outside its host and keeps one open issue per site that is down: opened when it goes
 // down, a comment every few hours while it stays down, closed with the outage length when it answers again.
 // SITES (a repository secret) is a JSON list of {name, url, expect}; logs and issues only ever show the name.
+// BEATS (a repository secret, optional) is a JSON list of {name, day, bad, due}: jobs on the owner's Mac that report
+// in when they finish. No report by `due`, or a report with `bad` things to look at, opens an issue the same way.
 import { appendFileSync } from 'node:fs';
 
 const REPO = process.env.GITHUB_REPOSITORY;
@@ -64,26 +66,33 @@ async function github(path, init = {}) {
   return response.status === 204 ? null : response.json();
 }
 
-const title = (name) => `${name} 无法访问`;
-const results = await Promise.all(sites.map(check));
+const title = (result) => (result.beat ? `${result.name} 要看一眼` : `${result.name} 无法访问`);
+const beats = JSON.parse(process.env.BEATS || '[]').map(({ name, day, bad, due }) => {
+  const late = Date.now() > Date.parse(due);
+  const detail = late ? `最后一次报到是 ${day}，之后该来的没有来：机器没开、没联网，或任务自己停了` : bad ? `${day} 跑过了，有 ${bad} 件事要看` : `${day} 正常`;
+  return { name, beat: true, ok: !late && !bad, detail, ms: 0 };
+});
+const results = [...(await Promise.all(sites.map(check))), ...beats];
 const open = await github(`/issues?state=open&labels=${LABEL}&per_page=100`);
 const now = Date.now();
 
 for (const result of results) {
-  const issue = open.find((candidate) => candidate.title === title(result.name));
+  const issue = open.find((candidate) => candidate.title === title(result));
   if (!result.ok && !issue) {
     await github('/issues', {
       method: 'POST',
       body: JSON.stringify({
-        title: title(result.name),
+        title: title(result),
         labels: [LABEL],
-        body: `${hkt(now)} 起从外部连续 ${ATTEMPTS} 次（间隔 ${GAP_MS / 1000} 秒）都没有得到预期回应：${result.detail}。\n\n恢复后这个 issue 会自动关闭。`,
+        body: result.beat
+          ? `${result.detail}。\n\n细节在本机日志里。下次正常报到后这个 issue 会自动关闭。`
+          : `${hkt(now)} 起从外部连续 ${ATTEMPTS} 次（间隔 ${GAP_MS / 1000} 秒）都没有得到预期回应：${result.detail}。\n\n恢复后这个 issue 会自动关闭。`,
       }),
     });
-  } else if (!result.ok && now - Date.parse(issue.updated_at) >= REMIND_MS) {
+  } else if (!result.ok && now - Date.parse(issue.updated_at) >= REMIND_MS * (result.beat ? 8 : 1)) {
     await github(`/issues/${issue.number}/comments`, {
       method: 'POST',
-      body: JSON.stringify({ body: `仍然无法访问（已 ${span(now - Date.parse(issue.created_at))}）：${result.detail}。` }),
+      body: JSON.stringify({ body: `${result.beat ? '还没恢复' : '仍然无法访问'}（已 ${span(now - Date.parse(issue.created_at))}）：${result.detail}。` }),
     });
   } else if (result.ok && issue) {
     await github(`/issues/${issue.number}/comments`, {
@@ -94,7 +103,7 @@ for (const result of results) {
   }
 }
 
-const rows = results.map((result) => `| ${result.name} | ${result.ok ? '正常' : '无法访问'} | ${result.detail} | ${result.ms} ms |`);
+const rows = results.map((result) => `| ${result.name} | ${result.ok ? '正常' : result.beat ? '要看' : '无法访问'} | ${result.detail} | ${result.ms} ms |`);
 const summary = ['| 站点 | 状态 | 回应 | 用时 |', '| --- | --- | --- | --- |', ...rows].join('\n');
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
