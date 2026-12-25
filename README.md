@@ -21,5 +21,7 @@ GitHub's own schedule runs far less often than every ten minutes on a new reposi
 always-on Mac (`~/Library/LaunchAgents/local.uptime.dispatch.plist`, `StartInterval` 600) runs
 `gh workflow run check.yml --repo billpwchan/uptime`; runs never overlap (one concurrency group).
 
+The optional secret `BEATS` lists jobs that report in when they finish: `[{ "name": "nightly", "day": "2026-12-24", "bad": 0, "due": "2026-12-28T23:30:00Z" }]`. The job rewrites it after each run; no report by `due`, or `bad` above zero, opens an issue.
+
 Run it by hand with `gh workflow run check.yml`. To try a change locally:
 `SITES="$(cat sites.json)" GITHUB_REPOSITORY=owner/repo GITHUB_TOKEN=... node check.mjs`.
