@@ -14,6 +14,9 @@ The sites live in the repository secret `SITES`, a JSON list:
 `expect` lists the statuses that count as up (a redirect or an auth wall is a fine answer for some sites);
 redirects are not followed. Logs, run summaries and issues show only the `name`.
 
+Files that a job makes anew every day are in [`daily.json`](daily.json): `{year}` and `{day}` in the address stand for
+the date `behind` days ago, so a job that stopped shows up as a file that isn't there.
+
 Cloudflare's Bot Fight Mode answers GitHub's runners with 403 at the edge. A site behind it has to be checked on a
 hostname that reaches its host directly, or have the mode turned off.
 

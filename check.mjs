@@ -1,9 +1,11 @@
 // Checks each site from outside its host and keeps one open issue per site that is down: opened when it goes
 // down, a comment every few hours while it stays down, closed with the outage length when it answers again.
 // SITES (a repository secret) is a JSON list of {name, url, expect}; logs and issues only ever show the name.
+// daily.json, no secret, lists files made anew every day: {name, url, behind, expect}, where {year} and {day} in the
+// address stand for the date `behind` days ago (UTC). Missing means the job that makes them has stopped.
 // BEATS (a repository secret, optional) is a JSON list of {name, day, bad, due}: jobs on the owner's Mac that report
 // in when they finish. No report by `due`, or a report with `bad` things to look at, opens an issue the same way.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 
 const REPO = process.env.GITHUB_REPOSITORY;
 const TOKEN = process.env.GITHUB_TOKEN;
@@ -15,6 +17,10 @@ const LABEL = 'down';
 
 const sites = JSON.parse(process.env.SITES || '[]');
 if (!Array.isArray(sites) || sites.length === 0) throw new Error('SITES is empty or not a JSON list');
+for (const { behind, url, ...file } of JSON.parse(readFileSync(new URL('daily.json', import.meta.url), 'utf8'))) {
+  const day = new Date(Date.now() - behind * 86_400_000).toISOString().slice(0, 10);
+  sites.push({ ...file, url: url.replace('{year}', day.slice(0, 4)).replace('{day}', day) });
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const hkt = (when) =>
