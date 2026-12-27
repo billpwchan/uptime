@@ -2,8 +2,8 @@ name: check
 
 on:
   schedule:
-    # Off the round minutes, which GitHub drops first under load. A launch agent on the owner's always-on Mac
-    # dispatches a run every ten minutes too; this schedule is the fallback when that machine is off.
+    # The fallback for trigger/, the Worker that dispatches a run every ten minutes. Off the round minutes, which
+    # GitHub drops first under load.
     - cron: "4,14,24,34,44,54 * * * *"
     # Scheduled workflows in a public repository stop after 60 days without activity; re-enabling through the
     # API once a month keeps this one running.

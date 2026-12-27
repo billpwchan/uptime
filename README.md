@@ -31,9 +31,8 @@ npx wrangler@4 deploy
 npx wrangler@4 secret put GITHUB_TOKEN
 ```
 
-Until it is deployed, a launch agent on an always-on Mac (`~/Library/LaunchAgents/local.uptime.dispatch.plist`,
-`StartInterval` 600) runs `gh workflow run check.yml --repo billpwchan/uptime`. Runs never overlap (one concurrency
-group).
+An account that never used Workers has to open **Workers & Pages** in the dashboard once, or the schedule is refused
+(code 10063) while the deploy itself says nothing. Runs never overlap (one concurrency group).
 
 The optional secret `BEATS` lists jobs that report in when they finish: `[{ "name": "nightly", "day": "2026-12-24", "bad": 0, "due": "2026-12-28T23:30:00Z" }]`. The job rewrites it after each run; no report by `due`, or `bad` above zero, opens an issue.
 
