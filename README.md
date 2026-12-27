@@ -20,9 +20,20 @@ the date `behind` days ago, so a job that stopped shows up as a file that isn't 
 Cloudflare's Bot Fight Mode answers GitHub's runners with 403 at the edge. A site behind it has to be checked on a
 hostname that reaches its host directly, or have the mode turned off.
 
-GitHub's own schedule runs far less often than every ten minutes on a new repository, so a launch agent on an
-always-on Mac (`~/Library/LaunchAgents/local.uptime.dispatch.plist`, `StartInterval` 600) runs
-`gh workflow run check.yml --repo billpwchan/uptime`; runs never overlap (one concurrency group).
+GitHub's own schedule, asked for every ten minutes, comes about every five hours (median over two weeks), so
+something else has to start the runs. [`trigger/`](trigger) is a Cloudflare Worker whose clock does it, with a
+fine-grained token that can only run this repository's actions:
+
+```sh
+cd trigger
+npx wrangler@4 login
+npx wrangler@4 deploy
+npx wrangler@4 secret put GITHUB_TOKEN
+```
+
+Until it is deployed, a launch agent on an always-on Mac (`~/Library/LaunchAgents/local.uptime.dispatch.plist`,
+`StartInterval` 600) runs `gh workflow run check.yml --repo billpwchan/uptime`. Runs never overlap (one concurrency
+group).
 
 The optional secret `BEATS` lists jobs that report in when they finish: `[{ "name": "nightly", "day": "2026-12-24", "bad": 0, "due": "2026-12-28T23:30:00Z" }]`. The job rewrites it after each run; no report by `due`, or `bad` above zero, opens an issue.
 
